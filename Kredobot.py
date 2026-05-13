@@ -11,13 +11,15 @@ from telegram.ext import (
 TOKEN = "8667244213:AAFX56bCsdPvXrsXt7vDgfwQhSRv9x5g1Bk"
 
 # Adminler
-ADMIN_IDS = {8359722718}
+ADMIN_IDS = {
+    8359722718
+}
 
 # Botun admin olduğu kanallar
 KANALLAR = [
-    ("Kanal 1", "@kanalusername1"),
-    ("Kanal 2", "@kanalusername2"),
-    ("Kanal 3", "@kanalusername3"),
+    "@kanalusername1",
+    "@kanalusername2",
+    "@kanalusername3"
 ]
 
 # Seçilen kanal
@@ -58,11 +60,11 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         buttons = []
 
-        for kanal_adi, kanal_username in KANALLAR:
+        for kanal_username in KANALLAR:
 
             buttons.append([
                 InlineKeyboardButton(
-                    kanal_adi,
+                    kanal_username,
                     callback_data=f"kanalsec|{kanal_username}"
                 )
             ])
