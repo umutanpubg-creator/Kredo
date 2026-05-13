@@ -1,4 +1,3 @@
-import os
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
     ApplicationBuilder,
@@ -9,346 +8,186 @@ from telegram.ext import (
     filters
 )
 
-# Faýl bukjasy
-if not os.path.exists("vpn_files"):
-    os.makedirs("vpn_files")
+TOKEN = "8667244213:AAFX56bCsdPvXrsXt7vDgfwQhSRv9x5g1Bk"
 
-TOKEN = "7750967351:AAGrFHg5XqRn0_rRqjuDRVLx17mQ6uXK9qk"
-adminler = {8089459572}
+# Adminler
+ADMIN_IDS = {8359722718}
 
-kanallar = []         # Adaty agza bolmaly kanallar
-optional_kanallar = []  # goşulmasa-da bolar kanallar
-gizlin_kanallar = []  # Gizlin görnüşde barlanmaly kanallar
-menu_yazgy = "👋 Kanallara goşulyň we VPN kody alyň:"
-vpn_kody = "🟢 Täze VPN: DARKTUNNEL-123456"
-vpn_faýl_ýoly = "vpn.ovpn"
-banlananlar = []
-ulanyjylar = set()
+# Botun admin olduğu kanallar
+KANALLAR = [
+    ("Kanal 1", "@kanalusername1"),
+    ("Kanal 2", "@kanalusername2"),
+    ("Kanal 3", "@kanalusername3"),
+]
 
-# /start komandasy
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+# Seçilen kanal
+selected_channel = {}
+
+
+# /panel
+async def panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
+
     user_id = update.effective_user.id
-    ulanyjylar.add(user_id)
 
-    if user_id in banlananlar:
-        await update.message.reply_text("🚫 Siz banlandyňyz.")
+    if user_id not in ADMIN_IDS:
         return
 
-    kanal_buttons = []
-    row = []
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton("📮 Post Paylaş", callback_data="post_paylas")]
+    ])
 
-    # Goşulmaly kanallar
-    for i, (name, url) in enumerate(kanallar, 1):
-        row.append(InlineKeyboardButton(name, url=url))
-        if i % 2 == 0:
-            kanal_buttons.append(row)
-            row = []
+    await update.message.reply_text(
+        "🛠 Admin Panel",
+        reply_markup=keyboard
+    )
 
-    if row:
-        kanal_buttons.append(row)
 
-    # Optional kanallary menu düwmesine goşmak
-    if optional_kanallar:
-        # kanal_buttons.append([InlineKeyboardButton("🔹 Optional Kanallar:", callback_data="optional_kanal_info")])
-        for name, url in optional_kanallar:
-            kanal_buttons.append([InlineKeyboardButton(name, url=url)])
-
-    kanal_buttons.append([InlineKeyboardButton("✄1�7 Kody alyň", callback_data="kody_al")])
-    keyboard = InlineKeyboardMarkup(kanal_buttons)
-
-    await update.message.reply_text(menu_yazgy, reply_markup=keyboard)
-
-# Callback düwmeleri
+# Buton işlemleri
 async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+
     query = update.callback_query
     await query.answer()
+
     user_id = query.from_user.id
 
-    if query.data == "kody_al":
-        if user_id in banlananlar:
-            await query.message.reply_text("🚫 Siz banlandyňyz.")
-            return
-
-        not_joined = []
-        for name, url in kanallar + gizlin_kanallar:  # Iki sanawy bile barlaýarys
-            kanal_username = url.split("/")[-1]
-            try:
-                member = await context.bot.get_chat_member(chat_id=f"@{kanal_username}", user_id=user_id)
-                if member.status in ["left", "kicked"]:
-                    not_joined.append(name)
-            except:
-                not_joined.append(name)
-
-        if not_joined:
-            await query.message.reply_text(
-                "📛 Siz aşakdaky kanallara goşulmadyk:\n" +
-                "\n".join(f" 1�7 {n}" for n in not_joined)
-            )
-            return
-
-        # Eger hemmesine goşulan bolsa, VPN kod we faýl iberilýär:
-        await query.message.reply_text(vpn_kody)
-
-        try:
-            with open(vpn_faýl_ýoly, "rb") as file:
-                await context.bot.send_document(chat_id=user_id, document=file, filename=os.path.basename(vpn_faýl_ýoly))
-        except FileNotFoundError:
-            await query.message.reply_text("Siziň Koduňyz 👆🏻👆🏻.")
-
-    elif query.data == "panel":
-        if user_id not in adminler:
-            await query.message.reply_text("❄1�7 Bu diňe admin üçin.")
-            return
-        await show_panel(update, context)
-
-    elif query.data == "banla":
-        context.user_data["banla"] = True
-        await query.message.reply_text("Ulanyjy ID giriziň (banlamak üçin):")
-
-    elif query.data == "ban_ac":
-        context.user_data["ban_ac"] = True
-        await query.message.reply_text("ID giriziň (ban açmak üçin):")
-
-    elif query.data == "vpn_uytget":
-        context.user_data["vpn_text_only"] = True
-        await query.message.reply_text("Täze VPN koduny giriziň (diňe tekst):")
-
-    elif query.data == "vpn_text_only":
-        context.user_data["vpn_text_only"] = True
-        await query.message.reply_text("Täze VPN koduny giriziň (diňe tekst):")
-
-    elif query.data == "bildiris":
-        context.user_data["bildiris"] = True
-        await query.message.reply_text("Bildirişi giriziň:")
-
-    elif query.data == "kanal_gos":
-        context.user_data["kanal_gos"] = True
-        await query.message.reply_text("Kanal ady we URL giriziň. Mysal: Kanal Ady | https://t.me/kanal")
-
-    elif query.data == "kanal_ayyr":
-        if not kanallar:
-            await query.message.reply_text("📭 Kanal ýok.")
-        else:
-            kanal_list = "\n".join(f"{i+1}. {ad}" for i, (ad, _) in enumerate(kanallar))
-            await query.message.reply_text(f"Aýyrmak isleýän kanalyňyzyň belgisi:\n{kanal_list}")
-            context.user_data["kanal_ayyr"] = True
-
-    elif query.data == "gizlin_kanal_gos":
-        context.user_data["gizlin_kanal_gos"] = True
-        await query.message.reply_text("Gizlin kanal ady we URL giriziň. Mysal: Ady | https://t.me/kanal")
-
-    elif query.data == "gizlin_kanal_ayyr":
-        if not gizlin_kanallar:
-            await query.message.reply_text("📭 Gizlin kanal ýok.")
-        else:
-            sanaw = "\n".join(f"{i+1}. {ad}" for i, (ad, _) in enumerate(gizlin_kanallar))
-            await query.message.reply_text(f"Aýyrmak isleýän gizlin kanalyňyzyň belgisi:\n{sanaw}")
-            context.user_data["gizlin_kanal_ayyr"] = True
-
-    elif query.data == "optional_kanal_gos":
-        context.user_data["optional_kanal_gos"] = True
-        await query.message.reply_text("Optional kanal ady we URL giriziň. Mysal: Ady | https://t.me/kanal")
-
-    elif query.data == "optional_kanal_ayyr":
-        if not optional_kanallar:
-            await query.message.reply_text("📭 Optional kanal ýok.")
-        else:
-            sanaw = "\n".join(f"{i+1}. {ad}" for i, (ad, _) in enumerate(optional_kanallar))
-            await query.message.reply_text(f"Aýyrmak isleýän optional kanalyňyzyň belgisi:\n{sanaw}")
-            context.user_data["optional_kanal_ayyr"] = True
-
-    elif query.data == "optional_kanal_info":
-        if optional_kanallar:
-            sanaw = "\n".join(f" 1�7 {ad}" for ad, _ in optional_kanallar)
-            await query.message.reply_text(f"🔹 Optional Kanallar:\n{sanaw}")
-        else:
-            await query.message.reply_text("📭 Optional kanal ýok.")
-
-    elif query.data == "admin_gos":
-        context.user_data["admin_gos"] = True
-        await query.message.reply_text("Täze admin ID giriziň:")
-
-    # Admin Aýyrmak
-    elif query.data == "admin_ayyr":
-        if len(adminler) <= 1:
-            await query.message.reply_text("⚠️ Diňe bir admin bar.")
-            return
-
-        admin_list = ""
-        for aid in adminler:
-            try:
-                user = await context.bot.get_chat(aid)
-                username = user.username or user.first_name or "👤 (no name)"
-                admin_list += f"{aid} @{username}\n"
-            except:
-                admin_list += f"{aid} ❄1�7 Ulanyjy tapylmady\n"
-
-        await query.message.reply_text(f"Aýyrmak isleýän adminiň ID-si:\n{admin_list}")
-        context.user_data["admin_ayyr"] = True
-
-    elif query.data == "menu_uytget":
-        context.user_data["menu_uytget"] = True
-        await query.message.reply_text("Täze menýu ýazgysyny giriziň:")
-
-    elif query.data == "statistika":
-        if user_id not in adminler:
-            await query.message.reply_text("❄1�7 Bu diňe admin üçin.")
-            return
-
-        total_users = len(ulanyjylar)
-        total_banned = len(banlananlar)
-        total_admins = len(adminler)
-        total_channels = len(kanallar)
-        total_optional = len(optional_kanallar)
-        total_hidden = len(gizlin_kanallar)
-
-        stats_text = (
-    "📊 *Bot Statistikalary:*\n\n"
-    f"👥 Ulanyjylar: *{total_users}*\n"
-    f"🚫 Banlananlar: *{total_banned}*\n"
-    f"👤 Adminler: *{total_admins}*\n"
-    f"📢 Kanallar: *{total_channels}*\n"
-    f"🕵️�1�7�♂︄1�7 Gizlin: *{total_hidden}*\n"
-    f"🔹 Optional: *{total_optional}*"
-)
-
-        await query.message.reply_text(stats_text, parse_mode="Markdown")
-
-# Admin panel
-async def show_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    admin_keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton("🚫 Ban ulanyjy", callback_data="banla")],
-        [InlineKeyboardButton("♻️ Ban aç", callback_data="ban_ac")],
-        [InlineKeyboardButton("🔁 VPN kod üýtget", callback_data="vpn_uytget")],
-        [InlineKeyboardButton("📢 Bildiriş ugrat", callback_data="bildiris")],
-        [InlineKeyboardButton("➄1�7 Kanal Goş", callback_data="kanal_gos")],
-        [InlineKeyboardButton("➄1�7 Kanal Aýyr", callback_data="kanal_ayyr")],
-        [InlineKeyboardButton("🕵️�1�7�♂️➕ Gizlin Kanal Goş", callback_data="gizlin_kanal_gos")],
-        [InlineKeyboardButton("🕵️�1�7�♂️➖ Gizlin Kanal Aýyr", callback_data="gizlin_kanal_ayyr")],
-        [InlineKeyboardButton("➄1�7 Optional Kanal Goş", callback_data="optional_kanal_gos")],
-        [InlineKeyboardButton("➄1�7 Optional Kanal Aýyr", callback_data="optional_kanal_ayyr")],
-        [InlineKeyboardButton("👤➄1�7 Admin Goş", callback_data="admin_gos")],
-        [InlineKeyboardButton("👤➄1�7 Admin Aýyr", callback_data="admin_ayyr")],
-        [InlineKeyboardButton("📝 Menýu Üýtget", callback_data="menu_uytget")],
-        [InlineKeyboardButton("📊 Statistika", callback_data="statistika")]
-    ])
-    await update.message.reply_text("🛠 Admin panel:", reply_markup=admin_keyboard)
-
-async def panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_user.id not in adminler:
+    if user_id not in ADMIN_IDS:
         return
-    await show_panel(update, context)
 
-# Message handler
-async def mesaj_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # Kanal listesi göster
+    if query.data == "post_paylas":
+
+        buttons = []
+
+        for kanal_adi, kanal_username in KANALLAR:
+
+            buttons.append([
+                InlineKeyboardButton(
+                    kanal_adi,
+                    callback_data=f"kanalsec|{kanal_username}"
+                )
+            ])
+
+        keyboard = InlineKeyboardMarkup(buttons)
+
+        await query.message.reply_text(
+            "📢 Kanal seç:",
+            reply_markup=keyboard
+        )
+
+    # Kanal seçildi
+    elif query.data.startswith("kanalsec|"):
+
+        kanal = query.data.split("|")[1]
+
+        selected_channel[user_id] = kanal
+
+        await query.message.reply_text(
+            f"✅ Seçilen kanal: {kanal}\n\n"
+            "Şimdi mesaj / fotoğraf / video gönder."
+        )
+
+
+# Post gönderme sistemi
+async def post_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+
     user_id = update.effective_user.id
-    text = update.message.text if update.message.text else ""
 
-    if context.user_data.get("banla"):
-        try:
-            banlananlar.append(int(text))
-            await update.message.reply_text("✄1�7 Banlandy.")
-        except:
-            await update.message.reply_text("❄1�7 Nädogry ID")
-        del context.user_data["banla"]
+    if user_id not in ADMIN_IDS:
+        return
 
-    elif context.user_data.get("ban_ac"):
-        try:
-            banlananlar.remove(int(text))
-            await update.message.reply_text("✄1�7 Ban açyldy.")
-        except:
-            await update.message.reply_text("❄1�7 ID tapylmady")
-        del context.user_data["ban_ac"]
+    if user_id not in selected_channel:
+        return
 
-    elif context.user_data.get("vpn_text_only"):
-        global vpn_kody
-        vpn_kody = text
-        await update.message.reply_text(f"✄1�7 Täze VPN kody ýatda saklandy:\n```\n{vpn_kody}\n```", parse_mode="Markdown")
-        del context.user_data["vpn_text_only"]
+    kanal = selected_channel[user_id]
 
-    elif context.user_data.get("bildiris"):
-        for uid in ulanyjylar:
-            try:
-                await context.bot.send_message(chat_id=uid, text=f"📢 Bildiriş:\n\n{text}")
-            except:
-                pass
-        await update.message.reply_text(f"✄1�7 Bildiriş ugradyldy:\n```\n{text}\n```", parse_mode="Markdown")
-        del context.user_data["bildiris"]
+    try:
 
-    elif context.user_data.get("kanal_gos"):
-        try:
-            ad, url = map(str.strip, text.split("|"))
-            if not url.startswith("https://t.me/"):
-                raise ValueError
-            kanallar.append((ad, url))
-            await update.message.reply_text("✄1�7 Kanal goşuldy")
-        except:
-            await update.message.reply_text("❄1�7 Format ýalňyş. Mysal: Ady | https://t.me/kanal")
-        del context.user_data["kanal_gos"]
+        # TEXT
+        if update.message.text:
 
-    elif context.user_data.get("kanal_ayyr"):
-        try:
-            indeks = int(text) - 1
-            pozuldy = kanallar.pop(indeks)
-            await update.message.reply_text(f"❄1�7 Kanal aýryldy: {pozuldy[0]}")
-        except:
-            await update.message.reply_text("❄1�7 Nädogry belgi")
-        del context.user_data["kanal_ayyr"]
+            await context.bot.send_message(
+                chat_id=kanal,
+                text=update.message.text
+            )
 
-    elif context.user_data.get("gizlin_kanal_gos"):
-        try:
-            ad, url = map(str.strip, text.split("|"))
-            if not url.startswith("https://t.me/"):
-                raise ValueError
-            gizlin_kanallar.append((ad, url))
-            await update.message.reply_text("✄1�7 Gizlin kanal goşuldy")
-        except:
-            await update.message.reply_text("❄1�7 Format ýalňyş. Mysal: Ady | https://t.me/kanal")
-        del context.user_data["gizlin_kanal_gos"]
-        user_data["gizlin_kanal_gos"]
+        # PHOTO
+        elif update.message.photo:
 
-    elif context.user_data.get("gizlin_kanal_ayyr"):
-        try:
-            indeks = int(text) - 1
-            pozuldy = gizlin_kanallar.pop(indeks)
-            await update.message.reply_text(f"❄1�7 Gizlin kanal aýryldy: {pozuldy[0]}")
-        except:
-            await update.message.reply_text("❄1�7 Nädogry belgi")
-        del context.user_data["gizlin_kanal_ayyr"]
+            photo = update.message.photo[-1].file_id
 
-    elif context.user_data.get("optional_kanal_gos"):
-        try:
-            ad, url = map(str.strip, text.split("|"))
-            if not url.startswith("https://t.me/"):
-                raise ValueError
-            optional_kanallar.append((ad, url))
-            await update.message.reply_text("✄1�7 Optional kanal goşuldy")
-        except:
-            await update.message.reply_text("❄1�7 Format ýalňyş. Mysal: Ady | https://t.me/kanal")
-        del context.user_data["optional_kanal_gos"]
-    
-    elif context.user_data.get("optional_kanal_ayyr"):
-        try:
-            indeks = int(text) - 1
-            pozuldy = optional_kanallar.pop(indeks)
-            await update.message.reply_text(f"❄1�7 Optional kanal aýryldy: {pozuldy[0]}")
-        except:
-            await update.message.reply_text("❄1�7 Nädogry belgi")
-        del context.user_data["optional_kanal_ayyr"]
+            caption = (
+                update.message.caption
+                if update.message.caption
+                else ""
+            )
 
-    elif context.user_data.get("menu_uytget"):
-        global menu_yazgy
-        menu_yazgy = text
-        await update.message.reply_text(f"✄1�7 Täze menýu ýazgy:\n```\n{menu_yazgy}\n```", parse_mode="Markdown")
-        del context.user_data["menu_uytget"]
+            await context.bot.send_photo(
+                chat_id=kanal,
+                photo=photo,
+                caption=caption
+            )
 
-# Boty başlat
+        # VIDEO
+        elif update.message.video:
+
+            video = update.message.video.file_id
+
+            caption = (
+                update.message.caption
+                if update.message.caption
+                else ""
+            )
+
+            await context.bot.send_video(
+                chat_id=kanal,
+                video=video,
+                caption=caption
+            )
+
+        # DOCUMENT
+        elif update.message.document:
+
+            document = update.message.document.file_id
+
+            caption = (
+                update.message.caption
+                if update.message.caption
+                else ""
+            )
+
+            await context.bot.send_document(
+                chat_id=kanal,
+                document=document,
+                caption=caption
+            )
+
+        await update.message.reply_text(
+            "✅ Kanalda paylaşıldı."
+        )
+
+    except Exception as e:
+
+        await update.message.reply_text(
+            f"❌ Hata:\n{e}"
+        )
+
+    del selected_channel[user_id]
+
+
+# BOT
 app = ApplicationBuilder().token(TOKEN).build()
-app.add_handler(CommandHandler("start", start))
-app.add_handler(CommandHandler("panel", panel))
-app.add_handler(CallbackQueryHandler(callback_handler))
-app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, mesaj_handler))
-app.add_handler(MessageHandler(filters.Document.ALL, mesaj_handler))
 
-print("✄1�7 Bot başlady!")
+app.add_handler(CommandHandler("panel", panel))
+
+app.add_handler(CallbackQueryHandler(callback_handler))
+
+app.add_handler(MessageHandler(
+    filters.TEXT |
+    filters.PHOTO |
+    filters.VIDEO |
+    filters.Document.ALL,
+    post_handler
+))
+
+print("✅ Bot çalışıyor...")
 app.run_polling()
