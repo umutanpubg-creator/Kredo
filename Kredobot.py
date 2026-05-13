@@ -9,42 +9,44 @@ from telegram.ext import (
 )
 
 TOKEN = "8667244213:AAFX56bCsdPvXrsXt7vDgfwQhSRv9x5g1Bk"
+ADMIN_IDS = {8359722718}
 
-# Adminler
-ADMIN_IDS = {
-    8359722718
-}
+# BOTUN ADMIN OLDUĞU KANALLAR (AUTO KAYIT)
+KANALLAR = set()
 
-# Botun admin olduğu kanallar
-KANALLAR = [
-    "@kanalusername1",
-    "@kanalusername2",
-    "@kanalusername3"
-]
-
-# Seçilen kanal
 selected_channel = {}
 
 
-# /panel
+# PANEL
 async def panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
-    user_id = update.effective_user.id
-
-    if user_id not in ADMIN_IDS:
+    if update.effective_user.id not in ADMIN_IDS:
         return
 
     keyboard = InlineKeyboardMarkup([
         [InlineKeyboardButton("📮 Post Paylaş", callback_data="post_paylas")]
     ])
 
-    await update.message.reply_text(
-        "🛠 Admin Panel",
-        reply_markup=keyboard
-    )
+    await update.message.reply_text("🛠 Admin Panel", reply_markup=keyboard)
 
 
-# Buton işlemleri
+# BOTU KANALA EKLEYİNCE /register CHANNEL
+async def register(update: Update, context: ContextTypes.DEFAULT_TYPE):
+
+    if update.effective_user.id not in ADMIN_IDS:
+        return
+
+    if not context.args:
+        await update.message.reply_text("Kullanım: /register @kanal")
+        return
+
+    kanal = context.args[0]
+    KANALLAR.add(kanal)
+
+    await update.message.reply_text(f"✅ Kanal eklendi: {kanal}")
+
+
+# CALLBACK
 async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     query = update.callback_query
@@ -55,41 +57,41 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if user_id not in ADMIN_IDS:
         return
 
-    # Kanal listesi göster
+    # POST PAYLAS
     if query.data == "post_paylas":
+
+        if not KANALLAR:
+            await query.message.reply_text("❌ Hiç kayıtlı kanal yok.")
+            return
 
         buttons = []
 
-        for kanal_username in KANALLAR:
+        for kanal in KANALLAR:
 
             buttons.append([
                 InlineKeyboardButton(
-                    kanal_username,
-                    callback_data=f"kanalsec|{kanal_username}"
+                    kanal,
+                    callback_data=f"kanal|{kanal}"
                 )
             ])
 
-        keyboard = InlineKeyboardMarkup(buttons)
-
         await query.message.reply_text(
             "📢 Kanal seç:",
-            reply_markup=keyboard
+            reply_markup=InlineKeyboardMarkup(buttons)
         )
 
-    # Kanal seçildi
-    elif query.data.startswith("kanalsec|"):
+    # KANAL SEÇ
+    elif query.data.startswith("kanal|"):
 
         kanal = query.data.split("|")[1]
-
         selected_channel[user_id] = kanal
 
         await query.message.reply_text(
-            f"✅ Seçilen kanal: {kanal}\n\n"
-            "Şimdi mesaj / fotoğraf / video gönder."
+            f"✅ Seçildi: {kanal}\nŞimdi post gönder."
         )
 
 
-# Post gönderme sistemi
+# POST GÖNDER
 async def post_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     user_id = update.effective_user.id
@@ -104,74 +106,30 @@ async def post_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     try:
 
-        # TEXT
         if update.message.text:
 
-            await context.bot.send_message(
-                chat_id=kanal,
-                text=update.message.text
-            )
+            await context.bot.send_message(kanal, update.message.text)
 
-        # PHOTO
         elif update.message.photo:
 
-            photo = update.message.photo[-1].file_id
-
-            caption = (
-                update.message.caption
-                if update.message.caption
-                else ""
-            )
-
             await context.bot.send_photo(
-                chat_id=kanal,
-                photo=photo,
-                caption=caption
+                kanal,
+                update.message.photo[-1].file_id,
+                caption=update.message.caption
             )
 
-        # VIDEO
         elif update.message.video:
 
-            video = update.message.video.file_id
-
-            caption = (
-                update.message.caption
-                if update.message.caption
-                else ""
-            )
-
             await context.bot.send_video(
-                chat_id=kanal,
-                video=video,
-                caption=caption
+                kanal,
+                update.message.video.file_id,
+                caption=update.message.caption
             )
 
-        # DOCUMENT
-        elif update.message.document:
-
-            document = update.message.document.file_id
-
-            caption = (
-                update.message.caption
-                if update.message.caption
-                else ""
-            )
-
-            await context.bot.send_document(
-                chat_id=kanal,
-                document=document,
-                caption=caption
-            )
-
-        await update.message.reply_text(
-            "✅ Kanalda paylaşıldı."
-        )
+        await update.message.reply_text("✅ Gönderildi")
 
     except Exception as e:
-
-        await update.message.reply_text(
-            f"❌ Hata:\n{e}"
-        )
+        await update.message.reply_text(f"❌ Hata: {e}")
 
     del selected_channel[user_id]
 
@@ -180,16 +138,14 @@ async def post_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 app = ApplicationBuilder().token(TOKEN).build()
 
 app.add_handler(CommandHandler("panel", panel))
+app.add_handler(CommandHandler("register", register))
 
 app.add_handler(CallbackQueryHandler(callback_handler))
 
 app.add_handler(MessageHandler(
-    filters.TEXT |
-    filters.PHOTO |
-    filters.VIDEO |
-    filters.Document.ALL,
+    filters.TEXT | filters.PHOTO | filters.VIDEO,
     post_handler
 ))
 
-print("✅ Bot çalışıyor...")
+print("Bot çalışıyor...")
 app.run_polling()
